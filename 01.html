@@ -233,7 +233,7 @@
     <div id="popup-content"></div>
   </div>
 </div>
-<div id="hint">Drag to rearrange · Hover or tap to highlight · Click or tap to explore</div>
+<div id="hint">Drag to rearrange · Tap to highlight · Tap again to explore</div>
 
 <script>
 const canvas = document.getElementById('canvas');
@@ -765,6 +765,14 @@ document.getElementById('popup-overlay').addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     document.getElementById('popup-overlay').style.display = 'none';
+  }
+});
+
+document.addEventListener('pointerdown', (e) => {
+  if (activePointerId !== null || e.target.closest('.node, #popup-overlay, #import-panel, #brand')) return;
+  if (hoveredId !== null) {
+    hoveredId = null;
+    updateNodeHighlights();
   }
 });
 
