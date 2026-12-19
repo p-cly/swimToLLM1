@@ -31,6 +31,7 @@
     white-space: nowrap;
     pointer-events: auto;
     letter-spacing: 0.02em;
+    touch-action: none;
   }
   .node:active { cursor: grabbing; }
   .node.big {
@@ -232,7 +233,7 @@
     <div id="popup-content"></div>
   </div>
 </div>
-<div id="hint">Drag to rearrange · Hover to highlight · Click to explore</div>
+<div id="hint">Drag to rearrange · Hover or tap to highlight · Click or tap to explore</div>
 
 <script>
 const canvas = document.getElementById('canvas');
@@ -460,6 +461,7 @@ const currentPos = nodes.map(n => ({ x: n.x * W, y: n.y * H }));
 
 let hoveredId = null;
 let draggingId = null;
+let activePointerId = null;
 let dragOffsetX = 0, dragOffsetY = 0;
 let wasDrag = false;
 
@@ -476,15 +478,21 @@ function createNodes() {
     el.dataset.id = n.id;
     el.dataset.index = i;
 
-    el.addEventListener('mousedown', (e) => {
-      e.preventDefault();
+    el.addEventListener('pointerdown', (e) => {
+      if (activePointerId !== null) return;
       e.stopPropagation();
+      activePointerId = e.pointerId;
       draggingId = n.id;
       wasDrag = false;
       const pos = currentPos[i];
       dragOffsetX = e.clientX - pos.x;
       dragOffsetY = e.clientY - pos.y;
       el.style.zIndex = 10;
+      el.setPointerCapture(e.pointerId);
+      if (e.pointerType === 'touch') {
+        hoveredId = n.id;
+        updateNodeHighlights();
+      }
     });
 
     el.addEventListener('click', (e) => {
@@ -720,6 +728,7 @@ function replaceGraph(parsedNodes, parsedEdges) {
   currentPos.splice(0, currentPos.length, ...nodes.map(node => ({ x: node.x * W, y: node.y * H })));
   hoveredId = null;
   draggingId = null;
+  activePointerId = null;
   wasDrag = false;
   document.getElementById('popup-overlay').style.display = 'none';
   createNodes();
@@ -759,8 +768,8 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-document.addEventListener('mousemove', (e) => {
-  if (draggingId) {
+document.addEventListener('pointermove', (e) => {
+  if (draggingId && e.pointerId === activePointerId) {
     const idx = nodes.findIndex(n => n.id === draggingId);
     if (idx >= 0) {
       const newX = e.clientX - dragOffsetX;
@@ -775,6 +784,8 @@ document.addEventListener('mousemove', (e) => {
     }
     return;
   }
+
+  if (e.pointerType === 'touch') return;
 
   let found = null;
   let minDist = Infinity;
@@ -796,16 +807,20 @@ document.addEventListener('mousemove', (e) => {
   }
 });
 
-document.addEventListener('mouseup', () => {
-  if (draggingId) {
+function finishPointer(e) {
+  if (draggingId && e.pointerId === activePointerId) {
     const idx = nodes.findIndex(n => n.id === draggingId);
     if (idx >= 0 && nodeElements[idx]) {
       nodeElements[idx].style.zIndex = '';
     }
     draggingId = null;
+    activePointerId = null;
     setTimeout(() => { wasDrag = false; }, 50);
   }
-});
+}
+
+document.addEventListener('pointerup', finishPointer);
+document.addEventListener('pointercancel', finishPointer);
 
 document.addEventListener('mouseleave', () => {
   if (hoveredId !== null) {
