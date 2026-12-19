@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Keyword Mindmap</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    background: #000;
+    overflow: hidden;
+    font-family: "Segoe UI", "Helvetica Neue", Arial, "Microsoft JhengHei", "PingFang HK", "Noto Sans TC", sans-serif;
+    color: #e8e8e8;
+    width: 100vw;
+    height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  #canvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 1;
+  }
+  .node {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    cursor: grab;
+    z-index: 2;
+    user-select: none;
+    transition: opacity 0.25s ease, text-shadow 0.25s ease, color 0.25s ease;
+    white-space: nowrap;
+    pointer-events: auto;
+    letter-spacing: 0.02em;
+  }
+  .node:active { cursor: grabbing; }
+  .node.big {
+    font-weight: 300;
+    color: #ffffff;
+  }
+  .node.medium {
+    font-weight: 300;
+    color: #d4d4d4;
+  }
+  .node.small {
+    font-weight: 300;
+    color: #9a9a9a;
+  }
+  .node.has-link::after {
+    content: '';
+    position: absolute;
+    bottom: -5px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 4px;
+    height: 4px;
+    background: rgba(255,255,255,0.5);
+    border-radius: 50%;
+  }
+  .node.big.has-link::after {
+    width: 6px;
+    height: 6px;
+    background: rgba(255,255,255,0.7);
+    bottom: -7px;
+  }
+  .node.dimmed { opacity: 0.12; }
+  .node.highlighted {
+    text-shadow: 0 0 18px rgba(255,255,255,0.55);
+    color: #ffffff;
+  }
+
+  #popup-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 100;
+  }
+  #popup {
+    position: fixed;
+    background: rgba(10, 10, 14, 0.88);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 4px;
+    padding: 24px 28px;
+    max-width: 360px;
+    min-width: 240px;
+    z-index: 101;
+    animation: popupIn 0.25s ease-out;
+  }
+  @keyframes popupIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  #popup-close {
+    position: absolute;
+    top: 10px; right: 14px;
+    background: none;
+    border: 1px solid rgba(255,255,255,0.15);
+    color: #999;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border-radius: 4px;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: inherit;
+    font-weight: 300;
+  }
+  #popup-close:hover {
+    color: #fff;
+    border-color: rgba(255,255,255,0.5);
+  }
+  #popup-title {
+    font-size: 1.3rem;
+    font-weight: 300;
+    letter-spacing: 0.04em;
+    margin-bottom: 10px;
+    color: #fff;
+  }
+  #popup-type {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: #999;
+    margin-bottom: 14px;
+    font-weight: 400;
+  }
+  #popup-content {
+    font-size: 0.92rem;
+    line-height: 1.9;
+    color: #d4d4d4;
+    font-weight: 300;
+  }
+  .question-text {
+    font-style: italic;
+    color: #e8e8e8;
+    font-size: 0.95rem;
+    line-height: 1.8;
+    font-weight: 300;
+  }
+  .sub-keywords {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .sub-keyword-tag {
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 4px;
+    padding: 5px 14px;
+    font-size: 0.78rem;
+    color: #d4d4d4;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-family: inherit;
+    font-weight: 300;
+    letter-spacing: 0.02em;
+  }
+  .sub-keyword-tag:hover {
+    border-color: rgba(255,255,255,0.5);
+    color: #fff;
+  }
+
+  #hint {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #999;
+    font-size: 0.68rem;
+    z-index: 50;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    pointer-events: none;
+    font-weight: 400;
+  }
+
+  #brand {
+    position: fixed;
+    top: 20px;
+    left: 24px;
+    z-index: 50;
+    font-size: 0.92rem;
+    font-weight: 300;
+    letter-spacing: 0.04em;
+    color: #e8e8e8;
+    pointer-events: none;
+  }
+  #brand span {
+    color: #999;
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-left: 10px;
+  }
+  #import-panel {
+    position: fixed;
+    top: 16px;
+    right: 20px;
+    z-index: 50;
+    max-width: min(520px, calc(100vw - 40px));
+    font-size: 0.78rem;
+  }
+  #import-status { color: #d4d4d4; line-height: 1.5; text-align: right; }
+
+  @media (max-width: 640px) {
+    #brand { top: 14px; left: 16px; }
+    #brand span { display: none; }
+    #import-panel { top: 52px; left: 16px; right: 16px; max-width: none; }
+    #import-status { font-size: 0.7rem; text-align: left; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+<div id="nodes-container"></div>
+<div id="brand">Keyword Mindmap <span>Interactive</span></div>
+<div id="import-panel">
+  <div id="import-status" role="status" aria-live="polite">Loading SwimToLLMwords.csv...</div>
+</div>
+<div id="popup-overlay">
+  <div id="popup">
+    <button id="popup-close">✕</button>
+    <div id="popup-type"></div>
+    <div id="popup-title"></div>
+    <div id="popup-content"></div>
+  </div>
+</div>
+<div id="hint">Drag to rearrange · Hover to highlight · Click to explore</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const container = document.getElementById('nodes-container');
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', () => { resize(); });
+
+const nodes = [
+  { id: 'kind', text: 'Kind', x: 0.45, y: 0.22, size: 52, type: 'big', linkType: 'question', link: { question: 'What does it mean to be a child in the modern world?', keywords: ['innocence', 'growth', 'learning', 'wonder'] }},
+  { id: 'sein', text: 'sein', x: 0.68, y: 0.12, size: 46, type: 'big', linkType: 'keywords', link: { keywords: ['existence', 'being', 'identity', 'essence', 'presence'] }},
+  { id: 'klein', text: 'klein', x: 0.82, y: 0.78, size: 50, type: 'big', linkType: 'question', link: { question: 'How does smallness shape our perception of the world?', keywords: ['detail', 'intimacy', 'fragility', 'precision'] }},
+  { id: 'passen', text: 'passen', x: 0.38, y: 0.55, size: 38, type: 'big', linkType: 'keywords', link: { keywords: ['fit', 'belong', 'match', 'harmony', 'compatibility'] }},
+  { id: 'alt', text: 'alt', x: 0.65, y: 0.35, size: 34, type: 'big', linkType: 'question', link: { question: 'What wisdom comes with age and experience?', keywords: ['memory', 'tradition', 'wisdom', 'legacy'] }},
+  { id: 'perfekt', text: 'perfekt', x: 0.44, y: 0.82, size: 36, type: 'big', linkType: 'keywords', link: { keywords: ['flawless', 'ideal', 'complete', 'excellence', 'precision'] }},
+  { id: 'gut', text: 'gut', x: 0.52, y: 0.75, size: 32, type: 'big', linkType: 'question', link: { question: 'What defines goodness in a complex world?', keywords: ['virtue', 'kindness', 'moral', 'quality'] }},
+  { id: 'bild', text: 'Bild', x: 0.37, y: 0.82, size: 30, type: 'big', linkType: 'keywords', link: { keywords: ['image', 'picture', 'representation', 'vision', 'art'] }},
+  { id: 'chance', text: 'Chance', x: 0.34, y: 0.40, size: 28, type: 'big', linkType: 'question', link: { question: 'Is chance merely randomness, or hidden order?', keywords: ['opportunity', 'luck', 'probability', 'fate'] }},
+  { id: 'bewegt', text: 'bewegt', x: 0.54, y: 0.72, size: 26, type: 'big', linkType: 'keywords', link: { keywords: ['motion', 'emotion', 'movement', 'change', 'dynamics'] }},
+  { id: 'geld', text: 'Geld', x: 0.62, y: 0.08, size: 18, type: 'medium' },
+  { id: 'mann', text: 'Mann', x: 0.74, y: 0.15, size: 20, type: 'medium' },
+  { id: 'hoch', text: 'hoch', x: 0.33, y: 0.47, size: 16, type: 'medium' },
+  { id: 'risiko', text: 'Risiko', x: 0.36, y: 0.49, size: 16, type: 'medium' },
+  { id: 'billig', text: 'billig', x: 0.76, y: 0.40, size: 16, type: 'medium' },
+  { id: 'schnell', text: 'schnell', x: 0.62, y: 0.90, size: 16, type: 'medium' },
+  { id: 'nutzen', text: 'nutzen', x: 0.66, y: 0.44, size: 16, type: 'medium' },
+  { id: 'plane', text: 'Plane', x: 0.92, y: 0.38, size: 16, type: 'medium' },
+  { id: 'arbeiten', text: 'Arbeitskraft', x: 0.88, y: 0.22, size: 16, type: 'medium' },
+  { id: 'oeffentlich', text: 'öffentlich', x: 0.95, y: 0.05, size: 14, type: 'medium' },
+  { id: 'monatlich', text: 'monatlich', x: 0.38, y: 0.08, size: 14, type: 'medium' },
+  { id: 'redlich', text: 'redlich', x: 0.36, y: 0.10, size: 14, type: 'medium' },
+  { id: 'verdienen', text: 'verdienen', x: 0.48, y: 0.05, size: 14, type: 'medium' },
+  { id: 'bringen', text: 'bringen', x: 0.80, y: 0.12, size: 14, type: 'medium' },
+  { id: 'hochge', text: 'hochge', x: 0.90, y: 0.20, size: 14, type: 'medium' },
+  { id: 'unbewegt', text: 'unbewegt', x: 0.50, y: 0.48, size: 14, type: 'medium' },
+  { id: 'gelegenheit', text: 'Gelegenheit', x: 0.48, y: 0.62, size: 14, type: 'medium' },
+  { id: 'landwirtschaftlich', text: 'landwirtschaftlich', x: 0.30, y: 0.72, size: 12, type: 'medium' },
+  { id: 'industriell', text: 'industriell', x: 0.22, y: 0.78, size: 12, type: 'medium' },
+  { id: 'optimal', text: 'optimal', x: 0.12, y: 0.75, size: 12, type: 'medium' },
+  { id: 'text', text: 'Text', x: 0.38, y: 0.78, size: 14, type: 'medium' },
+  { id: 'tom', text: 'Ton', x: 0.40, y: 0.80, size: 14, type: 'medium' },
+  { id: 'eingreiftruppe', text: 'Eingreiftruppe', x: 0.64, y: 0.95, size: 12, type: 'medium' },
+  { id: 'bewegend', text: 'bewegend', x: 0.46, y: 0.74, size: 14, type: 'medium' },
+  { id: 'unbewegend', text: 'unbewegend', x: 0.48, y: 0.76, size: 12, type: 'medium' },
+  { id: 's1', text: 'verdiene', x: 0.52, y: 0.04, size: 10, type: 'small' },
+  { id: 's2', text: 'Chance', x: 0.64, y: 0.10, size: 10, type: 'small' },
+  { id: 's3', text: 'Geld', x: 0.58, y: 0.06, size: 10, type: 'small' },
+  { id: 's4', text: 'Bau', x: 0.78, y: 0.08, size: 10, type: 'small' },
+  { id: 's5', text: 'Chance', x: 0.86, y: 0.18, size: 10, type: 'small' },
+  { id: 's6', text: 'Risiko', x: 0.84, y: 0.30, size: 10, type: 'small' },
+  { id: 's7', text: 'billig', x: 0.88, y: 0.38, size: 10, type: 'small' },
+  { id: 's8', text: 'passen', x: 0.92, y: 0.55, size: 10, type: 'small' },
+  { id: 's9', text: 'perfekt', x: 0.76, y: 0.58, size: 10, type: 'small' },
+  { id: 's10', text: 'perfekt', x: 0.78, y: 0.62, size: 10, type: 'small' },
+  { id: 's11', text: 'gut', x: 0.60, y: 0.78, size: 10, type: 'small' },
+  { id: 's12', text: 'gut', x: 0.62, y: 0.80, size: 10, type: 'small' },
+  { id: 's13', text: 'Chance', x: 0.68, y: 0.75, size: 10, type: 'small' },
+  { id: 's14', text: 'Chance', x: 0.54, y: 0.95, size: 10, type: 'small' },
+  { id: 's15', text: 'billig', x: 0.50, y: 0.98, size: 10, type: 'small' },
+  { id: 's16', text: 'nutzen', x: 0.44, y: 0.92, size: 10, type: 'small' },
+  { id: 's17', text: 'optimal', x: 0.10, y: 0.78, size: 10, type: 'small' },
+  { id: 's18', text: 'passen', x: 0.08, y: 0.75, size: 10, type: 'small' },
+  { id: 's19', text: 'nutzen', x: 0.04, y: 0.74, size: 10, type: 'small' },
+  { id: 's20', text: 'bewegt', x: 0.58, y: 0.72, size: 10, type: 'small' },
+  { id: 's21', text: 'passen', x: 0.60, y: 0.74, size: 10, type: 'small' },
+  { id: 's22', text: 'gut', x: 0.54, y: 0.50, size: 10, type: 'small' },
+  { id: 's23', text: 'perfekt', x: 0.54, y: 0.28, size: 10, type: 'small' },
+  { id: 's24', text: 'gut', x: 0.44, y: 0.28, size: 10, type: 'small' },
+  { id: 's25', text: 'sein', x: 0.74, y: 0.26, size: 10, type: 'small' },
+  { id: 's26', text: 'Chance', x: 0.86, y: 0.16, size: 10, type: 'small' },
+  { id: 's27', text: 'hoch', x: 0.34, y: 0.50, size: 10, type: 'small' },
+  { id: 's28', text: 'alt', x: 0.64, y: 0.38, size: 10, type: 'small' },
+  { id: 's29', text: 'Bild', x: 0.44, y: 0.72, size: 10, type: 'small' },
+  { id: 's30', text: 'gut', x: 0.48, y: 0.76, size: 10, type: 'small' },
+  { id: 's31', text: 'schnell', x: 0.60, y: 0.92, size: 10, type: 'small' },
+  { id: 's32', text: 'Plane', x: 0.94, y: 0.42, size: 10, type: 'small' },
+  { id: 's33', text: 'Arbeitskraft', x: 0.82, y: 0.32, size: 10, type: 'small' },
+  { id: 's34', text: 'Arbeitskraft', x: 0.74, y: 0.32, size: 10, type: 'small' },
+  { id: 's35', text: 'Arbeitskraft', x: 0.80, y: 0.16, size: 10, type: 'small' },
+  { id: 's36', text: 'Geld', x: 0.64, y: 0.06, size: 10, type: 'small' },
+  { id: 's37', text: 'Geld', x: 0.66, y: 0.08, size: 10, type: 'small' },
+  { id: 's38', text: 'Bau', x: 0.76, y: 0.10, size: 10, type: 'small' },
+  { id: 's39', text: 'Bau', x: 0.74, y: 0.14, size: 10, type: 'small' },
+  { id: 's40', text: 'bringen', x: 0.78, y: 0.14, size: 10, type: 'small' },
+  { id: 's41', text: 'monatlich', x: 0.36, y: 0.06, size: 10, type: 'small' },
+  { id: 's42', text: 'redlich', x: 0.34, y: 0.12, size: 10, type: 'small' },
+  { id: 's43', text: 'verdiene', x: 0.50, y: 0.06, size: 10, type: 'small' },
+  { id: 's44', text: 'oeffentlich', x: 0.98, y: 0.08, size: 10, type: 'small' },
+  { id: 's45', text: 'begi', x: 0.98, y: 0.58, size: 10, type: 'small' },
+  { id: 's46', text: 'gut', x: 0.98, y: 0.70, size: 10, type: 'small' },
+  { id: 's47', text: 'bewegt', x: 0.90, y: 0.74, size: 10, type: 'small' },
+  { id: 's48', text: 'hoch', x: 0.78, y: 0.72, size: 10, type: 'small' },
+  { id: 's49', text: 'Chance', x: 0.66, y: 0.72, size: 10, type: 'small' },
+  { id: 's50', text: 'passen', x: 0.94, y: 0.62, size: 10, type: 'small' },
+  { id: 's51', text: 'gut', x: 0.30, y: 0.20, size: 10, type: 'small' },
+  { id: 's52', text: 'gar', x: 0.32, y: 0.22, size: 10, type: 'small' },
+  { id: 's53', text: 'fit', x: 0.34, y: 0.24, size: 10, type: 'small' },
+  { id: 's54', text: 'gelb', x: 0.30, y: 0.26, size: 10, type: 'small' },
+  { id: 's55', text: 'Chance', x: 0.22, y: 0.50, size: 10, type: 'small' },
+  { id: 's56', text: 'Plane', x: 0.96, y: 0.36, size: 10, type: 'small' },
+  { id: 's57', text: 'Plane', x: 0.90, y: 0.42, size: 10, type: 'small' },
+  { id: 's58', text: 'billig', x: 0.74, y: 0.42, size: 10, type: 'small' },
+  { id: 's59', text: 'nutzen', x: 0.34, y: 0.62, size: 10, type: 'small' },
+  { id: 's60', text: 'landwirtschaftlich', x: 0.28, y: 0.74, size: 10, type: 'small' },
+  { id: 's61', text: 'industriell', x: 0.20, y: 0.80, size: 10, type: 'small' },
+  { id: 's62', text: 'industriell', x: 0.24, y: 0.76, size: 10, type: 'small' },
+  { id: 's63', text: 'optimal', x: 0.14, y: 0.76, size: 10, type: 'small' },
+  { id: 's64', text: 'Text', x: 0.36, y: 0.80, size: 10, type: 'small' },
+  { id: 's65', text: 'Bild', x: 0.46, y: 0.84, size: 10, type: 'small' },
+  { id: 's66', text: 'perfekt', x: 0.42, y: 0.84, size: 10, type: 'small' },
+  { id: 's67', text: 'gut', x: 0.50, y: 0.78, size: 10, type: 'small' },
+  { id: 's68', text: 'bewegend', x: 0.44, y: 0.72, size: 10, type: 'small' },
+  { id: 's69', text: 'schnell', x: 0.52, y: 0.74, size: 10, type: 'small' },
+  { id: 's70', text: 'Chance', x: 0.36, y: 0.42, size: 10, type: 'small' },
+  { id: 's71', text: 'Risiko', x: 0.38, y: 0.50, size: 10, type: 'small' },
+  { id: 's72', text: 'alt', x: 0.62, y: 0.36, size: 10, type: 'small' },
+  { id: 's73', text: 'Mann', x: 0.72, y: 0.16, size: 10, type: 'small' },
+  { id: 's74', text: 'gut', x: 0.70, y: 0.14, size: 10, type: 'small' },
+  { id: 's75', text: 'sein', x: 0.66, y: 0.16, size: 10, type: 'small' },
+  { id: 's76', text: 'Chance', x: 0.62, y: 0.12, size: 10, type: 'small' },
+  { id: 's77', text: 'Bau', x: 0.76, y: 0.12, size: 10, type: 'small' },
+  { id: 's78', text: 'Geld', x: 0.60, y: 0.10, size: 10, type: 'small' },
+  { id: 's79', text: 'Geld', x: 0.68, y: 0.04, size: 10, type: 'small' },
+  { id: 's80', text: 'Geld', x: 0.72, y: 0.06, size: 10, type: 'small' },
+];
+
+const edges = [
+  ['kind', 'sein'], ['kind', 'passen'], ['kind', 'perfekt'], ['kind', 'gut'],
+  ['sein', 'mann'], ['sein', 'geld'], ['sein', 'alt'],
+  ['klein', 'billig'], ['klein', 'plane'], ['klein', 'perfekt'],
+  ['passen', 'gut'], ['passen', 'chance'], ['passen', 'hoch'],
+  ['alt', 'nutzen'], ['alt', 'schnell'],
+  ['perfekt', 'bild'], ['perfekt', 'gut'], ['perfekt', 'bewegt'],
+  ['gut', 'bewegt'], ['gut', 'bild'],
+  ['bild', 'text'], ['bild', 'tom'],
+  ['chance', 'risiko'], ['chance', 'hoch'],
+  ['bewegt', 'unbewegt'], ['bewegt', 'gelegenheit'],
+  ['geld', 'verdienen'], ['geld', 'monatlich'], ['geld', 'bringen'],
+  ['mann', 'bringen'], ['mann', 'hochge'],
+  ['hoch', 'risiko'], ['hoch', 'chance'],
+  ['billig', 'plane'], ['billig', 'arbeiten'],
+  ['schnell', 'bewegt'], ['schnell', 'eingreiftruppe'],
+  ['nutzen', 'alt'], ['nutzen', 'optimal'],
+  ['plane', 'arbeiten'], ['plane', 'oeffentlich'],
+  ['arbeiten', 'hochge'],
+  ['monatlich', 'redlich'], ['monatlich', 'verdienen'],
+  ['redlich', 'verdiene'],
+  ['unbewegt', 'gelegenheit'], ['unbewegt', 'bewegend'],
+  ['gelegenheit', 'landwirtschaftlich'],
+  ['landwirtschaftlich', 'industriell'],
+  ['industriell', 'optimal'],
+  ['text', 'bild'], ['tom', 'bild'],
+  ['bewegend', 'unbewegend'],
+  ['bewegend', 'gut'],
+  ['s1', 'verdienen'], ['s2', 'chance'], ['s3', 'geld'], ['s4', 'bau'],
+  ['s5', 'arbeiten'], ['s6', 'risiko'], ['s7', 'billig'], ['s8', 'passen'],
+  ['s9', 'perfekt'], ['s10', 'perfekt'], ['s11', 'gut'], ['s12', 'gut'],
+  ['s13', 'chance'], ['s14', 'chance'], ['s15', 'billig'], ['s16', 'nutzen'],
+  ['s17', 'optimal'], ['s18', 'passen'], ['s19', 'nutzen'], ['s20', 'bewegt'],
+  ['s21', 'passen'], ['s22', 'gut'], ['s23', 'perfekt'], ['s24', 'gut'],
+  ['s25', 'sein'], ['s26', 'chance'], ['s27', 'hoch'], ['s28', 'alt'],
+  ['s29', 'bild'], ['s30', 'gut'], ['s31', 'schnell'], ['s32', 'plane'],
+  ['s33', 'arbeiten'], ['s34', 'arbeiten'], ['s35', 'arbeiten'],
+  ['s36', 'geld'], ['s37', 'geld'], ['s38', 'bau'], ['s39', 'bau'],
+  ['s40', 'bringen'], ['s41', 'monatlich'], ['s42', 'redlich'],
+  ['s43', 'verdiene'], ['s44', 'oeffentlich'], ['s45', 'begi'],
+  ['s46', 'gut'], ['s47', 'bewegt'], ['s48', 'hoch'], ['s49', 'chance'],
+  ['s50', 'passen'], ['s51', 'gut'], ['s52', 'gar'], ['s53', 'fit'],
+  ['s54', 'gelb'], ['s55', 'chance'], ['s56', 'plane'], ['s57', 'plane'],
+  ['s58', 'billig'], ['s59', 'nutzen'], ['s60', 'landwirtschaftlich'],
+  ['s61', 'industriell'], ['s62', 'industriell'], ['s63', 'optimal'],
+  ['s64', 'text'], ['s65', 'bild'], ['s66', 'perfekt'], ['s67', 'gut'],
+  ['s68', 'bewegend'], ['s69', 'schnell'], ['s70', 'chance'],
+  ['s71', 'risiko'], ['s72', 'alt'], ['s73', 'mann'], ['s74', 'gut'],
+  ['s75', 'sein'], ['s76', 'chance'], ['s77', 'bau'], ['s78', 'geld'],
+  ['s79', 'geld'], ['s80', 'geld'],
+  ['kind', 's51'], ['kind', 's24'], ['sein', 's75'], ['sein', 's25'],
+  ['klein', 's7'], ['klein', 's58'], ['passen', 's8'], ['passen', 's21'],
+  ['alt', 's28'], ['alt', 's72'], ['perfekt', 's9'], ['perfekt', 's66'],
+  ['gut', 's11'], ['gut', 's30'], ['bild', 's29'], ['bild', 's65'],
+  ['chance', 's2'], ['chance', 's13'], ['bewegt', 's20'], ['bewegt', 's47'],
+  ['s55', 'chance'], ['s70', 'chance'], ['s14', 'chance'],
+  ['s16', 'nutzen'], ['s59', 'nutzen'], ['s19', 'nutzen'],
+  ['s60', 'landwirtschaftlich'], ['s61', 'industriell'],
+  ['s62', 'industriell'], ['s63', 'optimal'], ['s17', 'optimal'],
+  ['s31', 'schnell'], ['s69', 'schnell'],
+  ['s32', 'plane'], ['s56', 'plane'], ['s57', 'plane'],
+  ['s33', 'arbeiten'], ['s34', 'arbeiten'], ['s35', 'arbeiten'],
+  ['s36', 'geld'], ['s37', 'geld'], ['s78', 'geld'], ['s79', 'geld'], ['s80', 'geld'],
+  ['s38', 'bau'], ['s39', 'bau'], ['s4', 'bau'], ['s77', 'bau'],
+  ['s40', 'bringen'], ['s41', 'monatlich'], ['s42', 'redlich'],
+  ['s43', 'verdiene'], ['s1', 'verdienen'],
+  ['s44', 'oeffentlich'], ['s45', 'begi'], ['s46', 'gut'],
+  ['s48', 'hoch'], ['s27', 'hoch'], ['s22', 'gut'], ['s23', 'perfekt'],
+  ['s25', 'sein'], ['s26', 'chance'], ['s28', 'alt'],
+  ['s73', 'mann'], ['s74', 'gut'], ['s75', 'sein'], ['s76', 'chance'],
+];
+
+const nodeMap = {};
+nodes.forEach(n => { nodeMap[n.id] = n; });
+
+const adjacency = {};
+nodes.forEach(n => { adjacency[n.id] = new Set(); });
+edges.forEach(([a, b]) => {
+  if (adjacency[a]) adjacency[a].add(b);
+  if (adjacency[b]) adjacency[b].add(a);
+});
+
+const animState = nodes.map((_, i) => ({
+  phaseX: Math.random() * Math.PI * 2,
+  phaseY: Math.random() * Math.PI * 2,
+  speedX: 0.25 + Math.random() * 0.35,
+  speedY: 0.25 + Math.random() * 0.35,
+  ampX: 1.2 + Math.random() * 1.8,
+  ampY: 1.2 + Math.random() * 1.8,
+}));
+
+const currentPos = nodes.map(n => ({ x: n.x * W, y: n.y * H }));
+
+let hoveredId = null;
+let draggingId = null;
+let dragOffsetX = 0, dragOffsetY = 0;
+let wasDrag = false;
+
+const nodeElements = [];
+
+function createNodes() {
+  container.innerHTML = '';
+  nodeElements.length = 0;
+  nodes.forEach((n, i) => {
+    const el = document.createElement('div');
+    el.className = `node ${n.type}${n.link ? ' has-link' : ''}`;
+    el.textContent = n.text;
+    el.style.fontSize = n.size + 'px';
+    el.dataset.id = n.id;
+    el.dataset.index = i;
+
+    el.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      draggingId = n.id;
+      wasDrag = false;
+      const pos = currentPos[i];
+      dragOffsetX = e.clientX - pos.x;
+      dragOffsetY = e.clientY - pos.y;
+      el.style.zIndex = 10;
+    });
+
+    el.addEventListener('click', (e) => {
+      if (wasDrag) return;
+      if (n.link) {
+        e.stopPropagation();
+        showPopup(n, el);
+      }
+    });
+
+    container.appendChild(el);
+    nodeElements.push(el);
+  });
+}
+
+function showPopup(node, el) {
+  const overlay = document.getElementById('popup-overlay');
+  const popup = document.getElementById('popup');
+  const title = document.getElementById('popup-title');
+  const type = document.getElementById('popup-type');
+  const content = document.getElementById('popup-content');
+
+  title.textContent = node.text;
+  content.replaceChildren();
+  if (node.linkType === 'info') {
+    type.textContent = 'Additional Information';
+    const info = document.createElement('div');
+    info.className = 'question-text';
+    info.textContent = node.link.info;
+    content.appendChild(info);
+  } else if (node.linkType === 'question') {
+    type.textContent = 'Question';
+    const question = document.createElement('div');
+    question.className = 'question-text';
+    question.textContent = node.link.question;
+    content.appendChild(question);
+    const keywords = document.createElement('div');
+    keywords.className = 'sub-keywords';
+    keywords.style.marginTop = '16px';
+    node.link.keywords.forEach(keyword => {
+      const tag = document.createElement('span');
+      tag.className = 'sub-keyword-tag';
+      tag.textContent = keyword;
+      keywords.appendChild(tag);
+    });
+    content.appendChild(keywords);
+  } else {
+    type.textContent = 'Related Keywords';
+    const keywords = document.createElement('div');
+    keywords.className = 'sub-keywords';
+    node.link.keywords.forEach(keyword => {
+      const tag = document.createElement('span');
+      tag.className = 'sub-keyword-tag';
+      tag.textContent = keyword;
+      keywords.appendChild(tag);
+    });
+    content.appendChild(keywords);
+  }
+
+  const rect = el.getBoundingClientRect();
+  let px = rect.right + 20;
+  let py = rect.top - 10;
+
+  if (px + 380 > W) px = rect.left - 380;
+  if (py + 220 > H) py = H - 240;
+  if (py < 10) py = 10;
+  if (px < 10) px = 10;
+
+  popup.style.left = px + 'px';
+  popup.style.top = py + 'px';
+  overlay.style.display = 'block';
+}
+
+function createAnimationState() {
+  return {
+    phaseX: Math.random() * Math.PI * 2,
+    phaseY: Math.random() * Math.PI * 2,
+    speedX: 0.25 + Math.random() * 0.35,
+    speedY: 0.25 + Math.random() * 0.35,
+    ampX: 1.2 + Math.random() * 1.8,
+    ampY: 1.2 + Math.random() * 1.8,
+  };
+}
+
+function normalizeHeader(header) {
+  return String(header).trim().toLowerCase().replace(/[\s_-]+/g, '');
+}
+
+function getColumn(row, aliases) {
+  const key = Object.keys(row).find(header => aliases.includes(normalizeHeader(header)));
+  return key ? String(row[key] ?? '').trim() : '';
+}
+
+function parseWorkbookRows(rows) {
+  const parsedNodes = rows.map((row, index) => {
+    const text = getColumn(row, ['keyword', 'term', 'word']);
+    if (!text) throw new Error(`Row ${index + 2} is missing a Keyword.`);
+
+    const levelText = getColumn(row, ['level', 'type', 'category']).toLowerCase();
+    const level = ['main'].includes(levelText) ? 'big'
+      : ['small'].includes(levelText) ? 'small'
+      : ['big'].includes(levelText) ? 'medium'
+      : null;
+    if (!level) throw new Error(`Row ${index + 2} has an unknown Level: "${levelText}". Use main, medium, or small.`);
+
+    const size = level === 'big' ? 42 : level === 'medium' ? 20 : 12;
+    const angle = index * Math.PI * (3 - Math.sqrt(5));
+    const radius = 0.08 + 0.38 * Math.sqrt((index + 1) / rows.length);
+    const additionalInfo = getColumn(row, ['additionalinfo', 'info', 'description']);
+    const relatedTo = getColumn(row, ['relatedto', 'relatedkeywords', 'connections'])
+      .split(/[,;|\n]/).map(value => value.trim()).filter(Boolean);
+
+    return {
+      id: `excel-${index}`,
+      text,
+      x: 0.5 + Math.cos(angle) * radius * (H / W),
+      y: 0.5 + Math.sin(angle) * radius,
+      size,
+      type: level,
+      ...(additionalInfo ? { linkType: 'info', link: { info: additionalInfo } } : {}),
+      relatedTo,
+    };
+  });
+
+  const nodeByKeyword = new Map();
+  parsedNodes.forEach(node => {
+    const key = node.text.toLocaleLowerCase();
+    if (!nodeByKeyword.has(key)) nodeByKeyword.set(key, node);
+  });
+  const parsedEdges = [];
+  parsedNodes.forEach(node => {
+    node.relatedTo.forEach(keyword => {
+      const relatedNode = nodeByKeyword.get(keyword.toLocaleLowerCase());
+      if (relatedNode && relatedNode.id !== node.id) parsedEdges.push([node.id, relatedNode.id]);
+    });
+    delete node.relatedTo;
+  });
+  return { parsedNodes, parsedEdges };
+}
+
+function parseCsvText(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  const source = text.replace(/^\uFEFF/, '');
+
+  for (let i = 0; i < source.length; i++) {
+    const character = source[i];
+    if (character === '"') {
+      if (quoted && source[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (character === ',' && !quoted) {
+      row.push(cell);
+      cell = '';
+    } else if ((character === '\n' || character === '\r') && !quoted) {
+      if (character === '\r' && source[i + 1] === '\n') i++;
+      row.push(cell);
+      if (row.some(value => value.trim())) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += character;
+    }
+  }
+  if (quoted) throw new Error('The CSV contains an unclosed quoted field.');
+  row.push(cell);
+  if (row.some(value => value.trim())) rows.push(row);
+  if (rows.length < 2) throw new Error('The CSV must include a header and at least one keyword row.');
+
+  const headers = rows[0].map(value => value.trim());
+  const normalizedHeaders = headers.map(normalizeHeader);
+  let keywordColumn = normalizedHeaders.findIndex(header => ['keyword', 'term', 'word'].includes(header));
+  let levelColumn = normalizedHeaders.findIndex(header => ['level', 'type', 'category'].includes(header));
+  let infoColumn = normalizedHeaders.findIndex(header => ['additionalinfo', 'info', 'description'].includes(header));
+  let relatedColumn = normalizedHeaders.findIndex(header => ['relatedto', 'relatedkeywords', 'connections', 'parent'].includes(header));
+  let rootKeyword = '';
+
+  if (keywordColumn < 0 || levelColumn < 0) {
+    levelColumn = headers.findIndex((_, column) => rows.slice(1).some(dataRow =>
+      ['main', 'primary', 'big', 'medium', 'supporting', 'secondary', 'small', 'minor']
+        .includes(String(dataRow[column] || '').trim().toLowerCase())));
+    if (levelColumn < 1) throw new Error('Could not find a Keyword and Level column in this CSV.');
+    keywordColumn = levelColumn - 1;
+    infoColumn = levelColumn + 1 < headers.length ? levelColumn + 1 : -1;
+    relatedColumn = levelColumn + 2 < headers.length ? levelColumn + 2 : -1;
+    const candidateRoot = headers[keywordColumn];
+    if (candidateRoot && !['keyword', 'term', 'word', 'index'].includes(normalizeHeader(candidateRoot))) {
+      rootKeyword = candidateRoot;
+    }
+  }
+
+  if (relatedColumn < 0) {
+    relatedColumn = normalizedHeaders.findIndex(header => ['relatedto', 'relatedkeywords', 'connections', 'parent'].includes(header));
+  }
+
+  const keywordRows = rows.slice(1).map((dataRow, index) => {
+    const valueAt = column => column >= 0 ? String(dataRow[column] || '').trim() : '';
+    const keyword = valueAt(keywordColumn);
+    if (!keyword) throw new Error(`CSV row ${index + 2} is missing a Keyword.`);
+    return {
+      keyword,
+      level: valueAt(levelColumn),
+      info: valueAt(infoColumn),
+      relatedTo: valueAt(relatedColumn),
+    };
+  });
+
+  if (rootKeyword && !keywordRows.some(row => row.keyword.toLocaleLowerCase() === rootKeyword.toLocaleLowerCase())) {
+    keywordRows.unshift({ keyword: rootKeyword, level: 'main', info: '', relatedTo: '' });
+  }
+  return keywordRows;
+}
+
+function replaceGraph(parsedNodes, parsedEdges) {
+  nodes.splice(0, nodes.length, ...parsedNodes);
+  edges.splice(0, edges.length, ...parsedEdges);
+  Object.keys(nodeMap).forEach(id => delete nodeMap[id]);
+  Object.keys(adjacency).forEach(id => delete adjacency[id]);
+  nodes.forEach(node => {
+    nodeMap[node.id] = node;
+    adjacency[node.id] = new Set();
+  });
+  edges.forEach(([a, b]) => {
+    adjacency[a].add(b);
+    adjacency[b].add(a);
+  });
+  animState.splice(0, animState.length, ...nodes.map(createAnimationState));
+  currentPos.splice(0, currentPos.length, ...nodes.map(node => ({ x: node.x * W, y: node.y * H })));
+  hoveredId = null;
+  draggingId = null;
+  wasDrag = false;
+  document.getElementById('popup-overlay').style.display = 'none';
+  createNodes();
+  updateNodeHighlights();
+}
+
+async function loadCsvFromFolder() {
+  const status = document.getElementById('import-status');
+  try {
+    if (window.location.protocol === 'file:') {
+      throw new Error('Open this page through a local web server to load its sibling CSV automatically.');
+    }
+    const response = await fetch(new URL('SwimToLLMwords.csv', window.location.href));
+    if (!response.ok) throw new Error(`Could not load SwimToLLMwords.csv (HTTP ${response.status}).`);
+    const rows = parseCsvText(await response.text());
+    const { parsedNodes, parsedEdges } = parseWorkbookRows(rows);
+    replaceGraph(parsedNodes, parsedEdges);
+    status.textContent = `Loaded ${parsedNodes.length} keywords from SwimToLLMwords.csv.`;
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : 'Could not load the CSV file.';
+  }
+}
+
+document.getElementById('popup-close').addEventListener('click', () => {
+  document.getElementById('popup-overlay').style.display = 'none';
+});
+
+document.getElementById('popup-overlay').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) {
+    e.currentTarget.style.display = 'none';
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    document.getElementById('popup-overlay').style.display = 'none';
+  }
+});
+
+document.addEventListener('mousemove', (e) => {
+  if (draggingId) {
+    const idx = nodes.findIndex(n => n.id === draggingId);
+    if (idx >= 0) {
+      const newX = e.clientX - dragOffsetX;
+      const newY = e.clientY - dragOffsetY;
+      currentPos[idx].x = newX;
+      currentPos[idx].y = newY;
+      nodes[idx].x = newX / W;
+      nodes[idx].y = newY / H;
+      animState[idx].offsetX = 0;
+      animState[idx].offsetY = 0;
+      wasDrag = true;
+    }
+    return;
+  }
+
+  let found = null;
+  let minDist = Infinity;
+  for (let i = 0; i < nodes.length; i++) {
+    const pos = currentPos[i];
+    const dx = e.clientX - pos.x;
+    const dy = e.clientY - pos.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const hitRadius = Math.max(nodes[i].size * 0.55, 12);
+    if (dist < hitRadius && dist < minDist) {
+      minDist = dist;
+      found = nodes[i].id;
+    }
+  }
+
+  if (found !== hoveredId) {
+    hoveredId = found;
+    updateNodeHighlights();
+  }
+});
+
+document.addEventListener('mouseup', () => {
+  if (draggingId) {
+    const idx = nodes.findIndex(n => n.id === draggingId);
+    if (idx >= 0 && nodeElements[idx]) {
+      nodeElements[idx].style.zIndex = '';
+    }
+    draggingId = null;
+    setTimeout(() => { wasDrag = false; }, 50);
+  }
+});
+
+document.addEventListener('mouseleave', () => {
+  if (hoveredId !== null) {
+    hoveredId = null;
+    updateNodeHighlights();
+  }
+});
+
+function updateNodeHighlights() {
+  const connected = new Set();
+  if (hoveredId) {
+    connected.add(hoveredId);
+    if (adjacency[hoveredId]) {
+      adjacency[hoveredId].forEach(id => connected.add(id));
+    }
+  }
+
+  nodes.forEach((n, i) => {
+    const el = nodeElements[i];
+    if (!el) return;
+    el.classList.remove('highlighted', 'dimmed');
+    if (hoveredId) {
+      if (connected.has(n.id)) {
+        el.classList.add('highlighted');
+      } else {
+        el.classList.add('dimmed');
+      }
+    }
+  });
+}
+
+function render() {
+  ctx.clearRect(0, 0, W, H);
+
+  const connected = new Set();
+  if (hoveredId) {
+    connected.add(hoveredId);
+    if (adjacency[hoveredId]) {
+      adjacency[hoveredId].forEach(id => connected.add(id));
+    }
+  }
+
+  edges.forEach(([a, b]) => {
+    const na = nodeMap[a], nb = nodeMap[b];
+    if (!na || !nb) return;
+    const idxA = nodes.indexOf(na);
+    const idxB = nodes.indexOf(nb);
+    const posA = currentPos[idxA];
+    const posB = currentPos[idxB];
+
+    ctx.beginPath();
+    ctx.moveTo(posA.x, posA.y);
+    ctx.lineTo(posB.x, posB.y);
+
+    const isHighlighted = hoveredId && (connected.has(a) && connected.has(b));
+    const isBigConnection = na.type === 'big' || nb.type === 'big';
+
+    if (hoveredId) {
+      if (isHighlighted) {
+        ctx.strokeStyle = `rgba(255, 255, 255, 0.55)`;
+        ctx.lineWidth = isBigConnection ? 1.0 : 0.7;
+      } else {
+        ctx.strokeStyle = `rgba(255, 255, 255, 0.04)`;
+        ctx.lineWidth = 0.3;
+      }
+    } else {
+      const alpha = isBigConnection ? 0.12 : 0.05;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha})`;
+      ctx.lineWidth = isBigConnection ? 0.6 : 0.35;
+    }
+    ctx.stroke();
+  });
+}
+
+let time = 0;
+function animate() {
+  time += 0.016;
+
+  nodes.forEach((n, i) => {
+    if (n.id === draggingId) return;
+    const s = animState[i];
+    s.offsetX = Math.sin(time * s.speedX + s.phaseX) * s.ampX;
+    s.offsetY = Math.cos(time * s.speedY + s.phaseY) * s.ampY;
+    currentPos[i].x = n.x * W + s.offsetX;
+    currentPos[i].y = n.y * H + s.offsetY;
+  });
+
+  nodes.forEach((n, i) => {
+    const el = nodeElements[i];
+    if (el) {
+      el.style.left = currentPos[i].x + 'px';
+      el.style.top = currentPos[i].y + 'px';
+    }
+  });
+
+  render();
+  requestAnimationFrame(animate);
+}
+
+createNodes();
+animate();
+loadCsvFromFolder();
+</script>
+</body>
+</html>
